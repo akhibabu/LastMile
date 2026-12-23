@@ -1,5 +1,7 @@
 # System Design — Last-Mile Delivery Tracker
 
+> **Detailed design documents:** See [docs/HLD.md](docs/HLD.md) for the complete high-level architecture and [docs/LLD.md](docs/LLD.md) for implementation-level workflows, algorithms, and data structures. This file remains a concise system-design overview.
+
 LastMile is a last-mile delivery platform. Customers or admins create orders; the API prices them from zone mappings and rate cards, assigns agents, records an immutable status timeline, emails customers, and supports failed-delivery rescheduling. Charges, zones, and assignments are computed on the server.
 
 ## Architecture
