@@ -38,6 +38,8 @@ LastMile is a last-mile delivery management platform. Customers (or admins actin
 25. [Known limitations](#25-known-limitations)
 26. [Design decisions](#26-design-decisions)
 27. [Troubleshooting](#27-troubleshooting)
+28. [Engineering challenges](#28-engineering-challenges)
+29. [Architecture documentation](#29-architecture-documentation)
 
 ---
 
@@ -1384,11 +1386,45 @@ Do not paste production or personal passwords into this file. Use whatever you c
 
 ---
 
+## 28. Engineering challenges
+
+The most useful engineering work in LastMile was not the collection of screens; it was making delivery rules predictable, configurable, and auditable. The following challenges are reflected in the current implementation.
+
+| Engineering challenge | What made it difficult | Implementation approach |
+| --- | --- | --- |
+| **Pricing across different shipment types** | A quote depends on B2B/B2C, prepaid/COD, intra-zone/inter-zone travel, package dimensions, actual weight, minimum chargeable weight, and the applicable rate card. A browser-calculated total could be manipulated or become stale. | Centralized the calculation in `PricingService` and pure functions in `backend/src/lib/pricing.ts`. Both preview and order creation use the same quote path, and creation recalculates before persisting a snapshot of the charges. |
+| **Reliable delivery-zone resolution** | A pincode may be missing, mapped ambiguously, or conflict with a locality typed into the address. Silently guessing a zone could select the wrong price. | Made active `ZoneArea` pincode mappings authoritative, normalized the address/locality comparison, rejected multi-zone mappings and address conflicts, and returned explicit errors instead of inventing a zone. |
+| **Choosing an eligible delivery agent** | The nearest coordinate is not useful when an agent is offline, already at capacity, or sharing stale location data. | Filtered candidates by availability and active-order capacity, used Haversine distance only when pickup and fresh agent coordinates are available, then added same-zone and any-eligible-agent fallbacks. The selection reason is recorded in history metadata. |
+| **Maintaining a valid delivery lifecycle** | Delivery can fail and later succeed. Updating one status field alone would lose the sequence of events and make recovery difficult to audit. | Added an explicit state machine, role-specific agent transitions, required failure reasons, append-only `OrderStatusHistory`, and separate `DeliveryAttempt` rows for failures, reschedules, and success. |
+| **Authenticating across separate deployments** | The React frontend and API are hosted on different origins, so authentication has to work with credentialed CORS and browser cookie rules. | Stored JWTs in HTTP-only cookies, enabled credentialed CORS for allowed origins, and use `Secure` + `SameSite=None` cookie settings in production. |
+| **Handling notification failures honestly** | A provider call can fail even when an order has already been created or updated. Treating the email as sent would give the wrong operational signal. | Persisted notification attempts and their `PENDING`, `SENT`, `LOGGED`, or `FAILED` state, stored provider/error details, and exposed an admin retry path for failed records. |
+
+### What these decisions do not claim
+
+- Haversine distance is a straight-line geographic estimate, not road distance or an ETA.
+- Agent location sharing is near-real-time browser reporting, not a WebSocket stream.
+- Email is the implemented notification channel; SMS and in-app delivery are not active dispatch paths.
+- The current tests focus on deterministic logic and validation. They are not a substitute for full database, HTTP, concurrency, or end-to-end tests.
+
+These boundaries are also described in the design documents so that the architecture presented to reviewers matches the code that actually runs.
+
+## 29. Architecture documentation
+
+The detailed design is split by level of abstraction:
+
+- **[High-Level Design (HLD)](docs/HLD.md):** system context, users, component architecture, runtime workflows, deployment topology, security boundaries, reliability behavior, design trade-offs, and extension points.
+- **[Low-Level Design (LLD)](docs/LLD.md):** request pipeline, endpoints, authentication rules, Prisma data model, pricing and zone algorithms, assignment pseudocode, order state machine, failed-delivery recovery, notification dispatch, consistency boundaries, and test coverage.
+- **[API reference](docs/API.md)** and **[database schema companion](docs/SCHEMA.md):** concise endpoint and schema references.
+
+The HLD and LLD are implementation-oriented documents. They describe the current repository rather than an aspirational architecture.
+
 ## Extra references
 
-- [`SYSTEM_DESIGN.md`](SYSTEM_DESIGN.md) — shorter design note aligned with this implementation
+- [`docs/HLD.md`](docs/HLD.md) — high-level system architecture and deployment design
+- [`docs/LLD.md`](docs/LLD.md) — low-level workflows, algorithms, data model, and implementation details
+- [`SYSTEM_DESIGN.md`](SYSTEM_DESIGN.md) — concise system-design overview
 - [`docs/API.md`](docs/API.md) — compact endpoint list
-- [`docs/SCHEMA.md`](docs/SCHEMA.md) — schema companion
+- [`docs/SCHEMA.md`](docs/SCHEMA.md) — database schema companion
 - [`backend/prisma/schema.prisma`](backend/prisma/schema.prisma)
 
 ---
