@@ -493,7 +493,7 @@ The current backend uses Vitest. Tests focus on pure logic, validation, and help
 | Tracking | Allowed and invalid transitions; admin override; agent restrictions; failed-delivery recovery; append-only history interface. |
 | Zone matching | Pincode normalization and address/locality conflict detection. |
 | Validators and auth | Registration role restrictions, input constraints, cookie expiry behavior. |
-| Notifications | Email template contents and event mapping behavior. |
+| Notifications | Email template subjects and bodies for order events. |
 
 Run the current test suite from the repository root:
 
